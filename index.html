@@ -1,0 +1,1249 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>日付指定アラーム</title>
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#1a1a2e">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: #1a1a2e;
+      color: #eee;
+      min-height: 100vh;
+      padding: 0 0 100px 0;
+    }
+
+    .clock-section {
+      text-align: center;
+      padding: 30px 16px 20px;
+      background: linear-gradient(135deg, #16213e, #0f3460);
+      border-bottom: 1px solid #333;
+    }
+
+    .clock-time {
+      font-size: 3.2rem;
+      font-weight: 200;
+      letter-spacing: 2px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .clock-date {
+      font-size: 0.95rem;
+      color: #aaa;
+      margin-top: 4px;
+    }
+
+    .clock-sync {
+      font-size: 0.7rem;
+      color: #53d769;
+      margin-top: 6px;
+    }
+
+    .clock-sync.error { color: #ff6b6b; }
+
+    .section-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 16px;
+      font-size: 1.1rem;
+      font-weight: 600;
+    }
+
+    .btn-add {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      border: none;
+      background: #e94560;
+      color: #fff;
+      font-size: 1.6rem;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 2px 8px rgba(233,69,96,0.4);
+    }
+
+    .alarm-list {
+      padding: 0 16px;
+    }
+
+    .alarm-card {
+      background: #16213e;
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border: 1px solid #2a2a4a;
+    }
+
+    .alarm-info { flex: 1; }
+
+    .alarm-datetime {
+      font-size: 1.5rem;
+      font-weight: 300;
+    }
+
+    .alarm-date-label {
+      font-size: 0.8rem;
+      color: #aaa;
+      margin-top: 2px;
+    }
+
+    .alarm-label {
+      font-size: 0.85rem;
+      color: #e94560;
+      margin-top: 4px;
+    }
+
+    .alarm-remaining {
+      font-size: 0.75rem;
+      color: #53d769;
+      margin-top: 2px;
+    }
+
+    .alarm-actions {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .toggle-switch {
+      position: relative;
+      width: 50px;
+      height: 28px;
+    }
+
+    .toggle-switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+
+    .toggle-slider {
+      position: absolute;
+      cursor: pointer;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: #333;
+      border-radius: 28px;
+      transition: 0.3s;
+    }
+
+    .toggle-slider::before {
+      content: '';
+      position: absolute;
+      width: 22px;
+      height: 22px;
+      left: 3px;
+      bottom: 3px;
+      background: #fff;
+      border-radius: 50%;
+      transition: 0.3s;
+    }
+
+    .toggle-switch input:checked + .toggle-slider {
+      background: #53d769;
+    }
+
+    .toggle-switch input:checked + .toggle-slider::before {
+      transform: translateX(22px);
+    }
+
+    .btn-delete {
+      background: none;
+      border: none;
+      color: #ff6b6b;
+      font-size: 1.2rem;
+      cursor: pointer;
+      padding: 4px;
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 60px 16px;
+      color: #666;
+    }
+
+    .empty-state .icon { font-size: 3rem; margin-bottom: 12px; }
+
+    /* Modal */
+    .modal-overlay {
+      display: none;
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(0,0,0,0.7);
+      z-index: 100;
+      align-items: flex-end;
+      justify-content: center;
+    }
+
+    .modal-overlay.active {
+      display: flex;
+    }
+
+    .modal {
+      background: #1e1e3a;
+      border-radius: 20px 20px 0 0;
+      padding: 24px 20px 40px;
+      width: 100%;
+      max-width: 500px;
+      max-height: 85vh;
+      overflow-y: auto;
+    }
+
+    .modal h2 {
+      font-size: 1.2rem;
+      margin-bottom: 20px;
+      text-align: center;
+    }
+
+    .form-group {
+      margin-bottom: 16px;
+    }
+
+    .form-group label {
+      display: block;
+      font-size: 0.85rem;
+      color: #aaa;
+      margin-bottom: 6px;
+    }
+
+    .form-group input,
+    .form-group select {
+      width: 100%;
+      padding: 12px;
+      border-radius: 10px;
+      border: 1px solid #333;
+      background: #0f0f2a;
+      color: #eee;
+      font-size: 1rem;
+    }
+
+    .form-group input[type="date"],
+    .form-group input[type="time"] {
+      color-scheme: dark;
+    }
+
+    .form-row {
+      display: flex;
+      gap: 12px;
+    }
+
+    .form-row .form-group { flex: 1; }
+
+    .btn-row {
+      display: flex;
+      gap: 12px;
+      margin-top: 24px;
+    }
+
+    .btn {
+      flex: 1;
+      padding: 14px;
+      border-radius: 12px;
+      border: none;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn-cancel {
+      background: #333;
+      color: #eee;
+    }
+
+    .btn-save {
+      background: #e94560;
+      color: #fff;
+    }
+
+    /* Ringing modal */
+    .ring-overlay {
+      display: none;
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(0,0,0,0.9);
+      z-index: 200;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+    }
+
+    .ring-overlay.active { display: flex; }
+
+    .ring-icon {
+      font-size: 5rem;
+      animation: shake 0.5s infinite;
+    }
+
+    @keyframes shake {
+      0%, 100% { transform: rotate(0deg); }
+      25% { transform: rotate(15deg); }
+      75% { transform: rotate(-15deg); }
+    }
+
+    .ring-time {
+      font-size: 2.5rem;
+      font-weight: 200;
+      margin: 20px 0 8px;
+    }
+
+    .ring-label {
+      font-size: 1.1rem;
+      color: #e94560;
+      margin-bottom: 40px;
+    }
+
+    .btn-stop {
+      padding: 16px 60px;
+      border-radius: 30px;
+      border: none;
+      background: #e94560;
+      color: #fff;
+      font-size: 1.1rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .alarm-card.past {
+      opacity: 0.5;
+    }
+
+    .sound-select-group {
+      position: relative;
+    }
+
+    .btn-preview {
+      position: absolute;
+      right: 8px;
+      top: 32px;
+      background: none;
+      border: none;
+      font-size: 1.2rem;
+      cursor: pointer;
+      padding: 4px 8px;
+    }
+
+    .notif-section label {
+      display: block;
+      font-size: 0.85rem;
+      color: #aaa;
+      margin-bottom: 8px;
+    }
+
+    .notif-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .notif-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .notif-row select {
+      flex: 1;
+      padding: 10px;
+      border-radius: 10px;
+      border: 1px solid #333;
+      background: #0f0f2a;
+      color: #eee;
+      font-size: 0.9rem;
+    }
+
+    .btn-notif-remove {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      border: 1px solid #ff6b6b;
+      background: none;
+      color: #ff6b6b;
+      font-size: 1rem;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .btn-notif-add {
+      padding: 8px 12px;
+      border-radius: 8px;
+      border: 1px dashed #555;
+      background: none;
+      color: #aaa;
+      font-size: 0.85rem;
+      cursor: pointer;
+      margin-top: 4px;
+    }
+
+    .btn-notif-add:disabled {
+      opacity: 0.3;
+      cursor: default;
+    }
+
+    .alarm-notifs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin-top: 4px;
+    }
+
+    .alarm-notif-tag {
+      font-size: 0.7rem;
+      background: #2a2a4a;
+      color: #aaa;
+      padding: 2px 6px;
+      border-radius: 4px;
+    }
+
+    .alarm-repeat-tag {
+      font-size: 0.7rem;
+      background: #1a3a2a;
+      color: #53d769;
+      padding: 2px 6px;
+      border-radius: 4px;
+      margin-top: 4px;
+      display: inline-block;
+    }
+
+    .repeat-section label {
+      display: block;
+      font-size: 0.85rem;
+      color: #aaa;
+      margin-bottom: 6px;
+    }
+
+    .repeat-type-row {
+      display: flex;
+      gap: 0;
+      margin-bottom: 12px;
+    }
+
+    .repeat-type-btn {
+      flex: 1;
+      padding: 10px 8px;
+      border: 1px solid #333;
+      background: #0f0f2a;
+      color: #aaa;
+      font-size: 0.85rem;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+
+    .repeat-type-btn:first-child { border-radius: 10px 0 0 10px; }
+    .repeat-type-btn:last-child { border-radius: 0 10px 10px 0; }
+
+    .repeat-type-btn.active {
+      background: #e94560;
+      color: #fff;
+      border-color: #e94560;
+    }
+
+    .weekday-picker {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .weekday-btn {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      border: 1px solid #333;
+      background: #0f0f2a;
+      color: #aaa;
+      font-size: 0.85rem;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+
+    .weekday-btn.active {
+      background: #e94560;
+      color: #fff;
+      border-color: #e94560;
+    }
+
+    .monthly-dates {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .date-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 8px;
+      border: 1px solid #333;
+      background: #0f0f2a;
+      color: #aaa;
+      font-size: 0.8rem;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+
+    .date-btn.active {
+      background: #e94560;
+      color: #fff;
+      border-color: #e94560;
+    }
+
+    .repeat-detail { margin-top: 8px; }
+    .repeat-detail.hidden { display: none; }
+  </style>
+</head>
+<body>
+
+  <div class="clock-section">
+    <div class="clock-time" id="clockTime">--:--:--</div>
+    <div class="clock-date" id="clockDate">----年--月--日</div>
+    <div class="clock-sync" id="clockSync">時刻同期中...</div>
+  </div>
+
+  <div class="section-header">
+    <span>アラーム一覧</span>
+    <button class="btn-add" id="btnAdd" aria-label="アラーム追加">+</button>
+  </div>
+
+  <div class="alarm-list" id="alarmList"></div>
+
+  <!-- Add/Edit Modal -->
+  <div class="modal-overlay" id="modalOverlay">
+    <div class="modal">
+      <h2 id="modalTitle">アラーム追加</h2>
+      <div class="form-row">
+        <div class="form-group">
+          <label>日付</label>
+          <input type="date" id="inputDate">
+        </div>
+        <div class="form-group">
+          <label>時刻</label>
+          <input type="time" id="inputTime" step="60">
+        </div>
+      </div>
+      <div class="form-group">
+        <label>ラベル（任意）</label>
+        <input type="text" id="inputLabel" placeholder="例: ミーティング">
+      </div>
+      <div class="form-group sound-select-group">
+        <label>アラーム音</label>
+        <select id="inputSound">
+          <option value="default">デフォルト</option>
+          <option value="gentle">やさしい</option>
+          <option value="urgent">緊急</option>
+        </select>
+        <button class="btn-preview" id="btnPreview">🔊</button>
+      </div>
+      <div class="form-group repeat-section">
+        <label>繰り返し</label>
+        <div class="repeat-type-row">
+          <button class="repeat-type-btn active" data-repeat="none" type="button">なし</button>
+          <button class="repeat-type-btn" data-repeat="weekly" type="button">曜日指定</button>
+          <button class="repeat-type-btn" data-repeat="monthly" type="button">日にち指定</button>
+        </div>
+        <div class="repeat-detail hidden" id="repeatWeekly">
+          <div class="weekday-picker">
+            <button class="weekday-btn" data-day="0" type="button">日</button>
+            <button class="weekday-btn" data-day="1" type="button">月</button>
+            <button class="weekday-btn" data-day="2" type="button">火</button>
+            <button class="weekday-btn" data-day="3" type="button">水</button>
+            <button class="weekday-btn" data-day="4" type="button">木</button>
+            <button class="weekday-btn" data-day="5" type="button">金</button>
+            <button class="weekday-btn" data-day="6" type="button">土</button>
+          </div>
+        </div>
+        <div class="repeat-detail hidden" id="repeatMonthly">
+          <div class="monthly-dates" id="monthlyDates"></div>
+        </div>
+      </div>
+      <div class="form-group notif-section">
+        <label>通知タイミング（最大5つ）</label>
+        <div class="notif-list" id="notifList"></div>
+        <button class="btn-notif-add" id="btnNotifAdd" type="button">+ 通知を追加</button>
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-cancel" id="btnCancel">キャンセル</button>
+        <button class="btn btn-save" id="btnSave">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Ringing Modal -->
+  <div class="ring-overlay" id="ringOverlay">
+    <div class="ring-icon">🔔</div>
+    <div class="ring-time" id="ringTime"></div>
+    <div class="ring-label" id="ringLabel"></div>
+    <button class="btn-stop" id="btnStop">アラームを止める</button>
+  </div>
+
+  <script>
+    // ==================== Audio ====================
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    let audioCtx = null;
+
+    function getAudioCtx() {
+      if (!audioCtx) audioCtx = new AudioCtx();
+      return audioCtx;
+    }
+
+    function playTone(freq, duration, type = 'sine') {
+      const ctx = getAudioCtx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type;
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.3, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + duration);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + duration);
+    }
+
+    const sounds = {
+      default: () => {
+        playTone(880, 0.3);
+        setTimeout(() => playTone(880, 0.3), 400);
+        setTimeout(() => playTone(1100, 0.5), 800);
+      },
+      gentle: () => {
+        playTone(523, 0.5, 'sine');
+        setTimeout(() => playTone(659, 0.5, 'sine'), 600);
+        setTimeout(() => playTone(784, 0.7, 'sine'), 1200);
+      },
+      urgent: () => {
+        for (let i = 0; i < 5; i++) {
+          setTimeout(() => playTone(1000, 0.15, 'square'), i * 200);
+        }
+      }
+    };
+
+    let ringInterval = null;
+
+    function startRinging(soundKey) {
+      const fn = sounds[soundKey] || sounds.default;
+      fn();
+      ringInterval = setInterval(fn, 2000);
+    }
+
+    function stopRinging() {
+      if (ringInterval) {
+        clearInterval(ringInterval);
+        ringInterval = null;
+      }
+    }
+
+    // ==================== NTP Sync (電波時計) ====================
+    let timeOffset = 0; // ms offset from local clock
+    let syncStatus = 'pending';
+
+    async function syncTime() {
+      try {
+        const before = Date.now();
+        const res = await fetch('https://worldtimeapi.org/api/timezone/Asia/Tokyo');
+        const after = Date.now();
+        const data = await res.json();
+        const serverTime = new Date(data.datetime).getTime();
+        const rtt = after - before;
+        const estimatedServerNow = serverTime + rtt / 2;
+        timeOffset = estimatedServerNow - after;
+        syncStatus = 'ok';
+        document.getElementById('clockSync').textContent =
+          `電波時計同期済み（誤差補正: ${timeOffset > 0 ? '+' : ''}${Math.round(timeOffset)}ms）`;
+        document.getElementById('clockSync').className = 'clock-sync';
+      } catch (e) {
+        syncStatus = 'error';
+        document.getElementById('clockSync').textContent = '同期失敗（ローカル時刻を使用中）';
+        document.getElementById('clockSync').className = 'clock-sync error';
+      }
+    }
+
+    function now() {
+      return new Date(Date.now() + timeOffset);
+    }
+
+    // Sync on load and every 10 minutes
+    syncTime();
+    setInterval(syncTime, 600000);
+
+    // ==================== Clock Display ====================
+    function updateClock() {
+      const n = now();
+      const h = String(n.getHours()).padStart(2, '0');
+      const m = String(n.getMinutes()).padStart(2, '0');
+      const s = String(n.getSeconds()).padStart(2, '0');
+      document.getElementById('clockTime').textContent = `${h}:${m}:${s}`;
+
+      const days = ['日', '月', '火', '水', '木', '金', '土'];
+      const y = n.getFullYear();
+      const mo = n.getMonth() + 1;
+      const d = n.getDate();
+      const day = days[n.getDay()];
+      document.getElementById('clockDate').textContent = `${y}年${mo}月${d}日（${day}）`;
+    }
+
+    setInterval(updateClock, 1000);
+    updateClock();
+
+    // ==================== Alarm Data ====================
+    let alarms = JSON.parse(localStorage.getItem('alarms') || '[]');
+    let editingId = null;
+
+    function saveAlarms() {
+      localStorage.setItem('alarms', JSON.stringify(alarms));
+    }
+
+    function generateId() {
+      return Date.now().toString(36) + Math.random().toString(36).substr(2, 5);
+    }
+
+    // ==================== Rendering ====================
+    function getRemaining(targetDate, targetTime) {
+      const target = new Date(`${targetDate}T${targetTime}`).getTime();
+      const diff = target - now().getTime();
+      if (diff <= 0) return null;
+      const days = Math.floor(diff / 86400000);
+      const hours = Math.floor((diff % 86400000) / 3600000);
+      const mins = Math.floor((diff % 3600000) / 60000);
+      if (days > 0) return `あと${days}日${hours}時間`;
+      if (hours > 0) return `あと${hours}時間${mins}分`;
+      return `あと${mins}分`;
+    }
+
+    function renderAlarms() {
+      const list = document.getElementById('alarmList');
+
+      if (alarms.length === 0) {
+        list.innerHTML = `
+          <div class="empty-state">
+            <div class="icon">⏰</div>
+            <p>アラームがありません</p>
+            <p style="font-size:0.85rem;margin-top:8px;">＋ボタンで追加してください</p>
+          </div>`;
+        return;
+      }
+
+      // Sort: enabled first, then by date/time
+      const sorted = [...alarms].sort((a, b) => {
+        if (a.enabled !== b.enabled) return a.enabled ? -1 : 1;
+        return (`${a.date}T${a.time}` > `${b.date}T${b.time}`) ? 1 : -1;
+      });
+
+      list.innerHTML = sorted.map(alarm => {
+        const target = new Date(`${alarm.date}T${alarm.time}`).getTime();
+        const isPast = target <= now().getTime();
+        const isRepeat = alarm.repeat && alarm.repeat.type !== 'none';
+        const remaining = alarm.enabled ? getRemaining(alarm.date, alarm.time) : null;
+        const [y, mo, d] = alarm.date.split('-');
+        const dateObj = new Date(alarm.date);
+        const days = ['日', '月', '火', '水', '木', '金', '土'];
+        const dayStr = days[dateObj.getDay()];
+        const notifs = alarm.notifs || [0];
+        const allFired = alarm.firedNotifs && alarm.firedNotifs.length >= notifs.length;
+        const repeatLabel = getRepeatLabel(alarm);
+
+        const notifTags = notifs.map(n => {
+          const fired = alarm.firedNotifs && alarm.firedNotifs.includes(n);
+          return `<span class="alarm-notif-tag" style="${fired ? 'opacity:0.4;text-decoration:line-through' : ''}">${getNotifLabel(n)}</span>`;
+        }).join('');
+
+        const showPast = !isRepeat && allFired && alarm.enabled;
+
+        return `
+          <div class="alarm-card ${showPast || (isPast && !isRepeat && alarm.enabled) ? 'past' : ''}" data-id="${alarm.id}">
+            <div class="alarm-info">
+              <div class="alarm-datetime">${alarm.time}</div>
+              <div class="alarm-date-label">${y}年${parseInt(mo)}月${parseInt(d)}日（${dayStr}）</div>
+              ${alarm.label ? `<div class="alarm-label">${escapeHtml(alarm.label)}</div>` : ''}
+              ${repeatLabel ? `<span class="alarm-repeat-tag">${repeatLabel}</span>` : ''}
+              <div class="alarm-notifs">${notifTags}</div>
+              ${remaining ? `<div class="alarm-remaining">${remaining}</div>` : ''}
+              ${showPast ? `<div class="alarm-remaining" style="color:#ff6b6b">全通知完了</div>` : ''}
+            </div>
+            <div class="alarm-actions">
+              <label class="toggle-switch">
+                <input type="checkbox" ${alarm.enabled ? 'checked' : ''} onchange="toggleAlarm('${alarm.id}')">
+                <span class="toggle-slider"></span>
+              </label>
+              <button class="btn-delete" onclick="deleteAlarm('${alarm.id}')">✕</button>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    function escapeHtml(str) {
+      const div = document.createElement('div');
+      div.textContent = str;
+      return div.innerHTML;
+    }
+
+    // ==================== Alarm Actions ====================
+    window.toggleAlarm = function(id) {
+      const alarm = alarms.find(a => a.id === id);
+      if (alarm) {
+        alarm.enabled = !alarm.enabled;
+        alarm.firedNotifs = [];
+        saveAlarms();
+        renderAlarms();
+      }
+    };
+
+    window.deleteAlarm = function(id) {
+      alarms = alarms.filter(a => a.id !== id);
+      saveAlarms();
+      renderAlarms();
+    };
+
+    // ==================== Notification Options ====================
+    const NOTIF_OPTIONS = [
+      { value: 0, label: '時刻ちょうど' },
+      { value: 5, label: '5分前' },
+      { value: 10, label: '10分前' },
+      { value: 15, label: '15分前' },
+      { value: 30, label: '30分前' },
+      { value: 60, label: '1時間前' },
+      { value: 120, label: '2時間前' },
+      { value: 1440, label: '1日前' },
+    ];
+
+    function getNotifLabel(minutes) {
+      const opt = NOTIF_OPTIONS.find(o => o.value === minutes);
+      return opt ? opt.label : `${minutes}分前`;
+    }
+
+    // ==================== Repeat Settings ====================
+    let repeatType = 'none'; // 'none' | 'weekly' | 'monthly'
+    let repeatWeekdays = []; // [0-6] Sunday=0
+    let repeatDates = []; // [1-31, 'last'] for monthly
+
+    const DAY_NAMES = ['日', '月', '火', '水', '木', '金', '土'];
+
+    // Build monthly date buttons (1-31 + 月末)
+    (function buildMonthlyDates() {
+      const container = document.getElementById('monthlyDates');
+      for (let i = 1; i <= 31; i++) {
+        const btn = document.createElement('button');
+        btn.className = 'date-btn';
+        btn.type = 'button';
+        btn.dataset.date = String(i);
+        btn.textContent = i;
+        container.appendChild(btn);
+      }
+      const lastBtn = document.createElement('button');
+      lastBtn.className = 'date-btn';
+      lastBtn.type = 'button';
+      lastBtn.dataset.date = 'last';
+      lastBtn.textContent = '末';
+      lastBtn.style.width = '44px';
+      container.appendChild(lastBtn);
+    })();
+
+    // Repeat type toggle
+    document.querySelectorAll('.repeat-type-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.repeat-type-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        repeatType = btn.dataset.repeat;
+        document.getElementById('repeatWeekly').classList.toggle('hidden', repeatType !== 'weekly');
+        document.getElementById('repeatMonthly').classList.toggle('hidden', repeatType !== 'monthly');
+        // Show/hide date input depending on repeat mode
+        const dateGroup = inputDate.closest('.form-group');
+        if (repeatType === 'none') {
+          dateGroup.style.display = '';
+        } else {
+          dateGroup.style.display = 'none';
+        }
+      });
+    });
+
+    // Weekday toggle
+    document.querySelectorAll('.weekday-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const day = parseInt(btn.dataset.day);
+        btn.classList.toggle('active');
+        if (btn.classList.contains('active')) {
+          if (!repeatWeekdays.includes(day)) repeatWeekdays.push(day);
+        } else {
+          repeatWeekdays = repeatWeekdays.filter(d => d !== day);
+        }
+      });
+    });
+
+    // Monthly date toggle
+    document.getElementById('monthlyDates').addEventListener('click', (e) => {
+      const btn = e.target.closest('.date-btn');
+      if (!btn) return;
+      const val = btn.dataset.date === 'last' ? 'last' : parseInt(btn.dataset.date);
+      btn.classList.toggle('active');
+      if (btn.classList.contains('active')) {
+        if (!repeatDates.includes(val)) repeatDates.push(val);
+      } else {
+        repeatDates = repeatDates.filter(d => d !== val);
+      }
+    });
+
+    function getRepeatLabel(alarm) {
+      if (!alarm.repeat || alarm.repeat.type === 'none') return '';
+      if (alarm.repeat.type === 'weekly') {
+        const days = [...alarm.repeat.weekdays].sort().map(d => DAY_NAMES[d]);
+        return `毎週 ${days.join('・')}`;
+      }
+      if (alarm.repeat.type === 'monthly') {
+        const dates = [...alarm.repeat.dates].sort((a, b) => {
+          if (a === 'last') return 1;
+          if (b === 'last') return -1;
+          return a - b;
+        }).map(d => d === 'last' ? '月末' : `${d}日`);
+        return `毎月 ${dates.join('・')}`;
+      }
+      return '';
+    }
+
+    function getNextOccurrence(alarm) {
+      if (!alarm.repeat || alarm.repeat.type === 'none') return null;
+      const n = now();
+      const [h, m] = alarm.time.split(':').map(Number);
+
+      if (alarm.repeat.type === 'weekly') {
+        const days = alarm.repeat.weekdays;
+        if (!days || days.length === 0) return null;
+        for (let offset = 0; offset < 8; offset++) {
+          const candidate = new Date(n);
+          candidate.setDate(candidate.getDate() + offset);
+          candidate.setHours(h, m, 0, 0);
+          if (days.includes(candidate.getDay()) && candidate > n) {
+            return candidate;
+          }
+        }
+      }
+
+      if (alarm.repeat.type === 'monthly') {
+        const dates = alarm.repeat.dates;
+        if (!dates || dates.length === 0) return null;
+        for (let monthOffset = 0; monthOffset < 3; monthOffset++) {
+          const baseDate = new Date(n.getFullYear(), n.getMonth() + monthOffset, 1);
+          const lastDay = new Date(baseDate.getFullYear(), baseDate.getMonth() + 1, 0).getDate();
+          const candidates = dates.map(d => {
+            if (d === 'last') return lastDay;
+            return Math.min(d, lastDay);
+          }).sort((a, b) => a - b);
+          for (const day of candidates) {
+            const candidate = new Date(baseDate.getFullYear(), baseDate.getMonth(), day, h, m, 0);
+            if (candidate > n) return candidate;
+          }
+        }
+      }
+      return null;
+    }
+
+    function resetRepeatUI() {
+      repeatType = 'none';
+      repeatWeekdays = [];
+      repeatDates = [];
+      document.querySelectorAll('.repeat-type-btn').forEach(b => {
+        b.classList.toggle('active', b.dataset.repeat === 'none');
+      });
+      document.getElementById('repeatWeekly').classList.add('hidden');
+      document.getElementById('repeatMonthly').classList.add('hidden');
+      document.querySelectorAll('.weekday-btn').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.date-btn').forEach(b => b.classList.remove('active'));
+      inputDate.closest('.form-group').style.display = '';
+    }
+
+    function loadRepeatUI(repeat) {
+      if (!repeat || repeat.type === 'none') {
+        resetRepeatUI();
+        return;
+      }
+      repeatType = repeat.type;
+      document.querySelectorAll('.repeat-type-btn').forEach(b => {
+        b.classList.toggle('active', b.dataset.repeat === repeatType);
+      });
+      document.getElementById('repeatWeekly').classList.toggle('hidden', repeatType !== 'weekly');
+      document.getElementById('repeatMonthly').classList.toggle('hidden', repeatType !== 'monthly');
+      inputDate.closest('.form-group').style.display = 'none';
+
+      if (repeatType === 'weekly') {
+        repeatWeekdays = [...(repeat.weekdays || [])];
+        document.querySelectorAll('.weekday-btn').forEach(b => {
+          b.classList.toggle('active', repeatWeekdays.includes(parseInt(b.dataset.day)));
+        });
+      }
+      if (repeatType === 'monthly') {
+        repeatDates = [...(repeat.dates || [])];
+        document.querySelectorAll('.date-btn').forEach(b => {
+          const val = b.dataset.date === 'last' ? 'last' : parseInt(b.dataset.date);
+          b.classList.toggle('active', repeatDates.includes(val));
+        });
+      }
+    }
+
+    // ==================== Modal ====================
+    const modal = document.getElementById('modalOverlay');
+    const inputDate = document.getElementById('inputDate');
+    const inputTime = document.getElementById('inputTime');
+    const inputLabel = document.getElementById('inputLabel');
+    const inputSound = document.getElementById('inputSound');
+    const notifList = document.getElementById('notifList');
+    const btnNotifAdd = document.getElementById('btnNotifAdd');
+
+    let currentNotifs = []; // array of minutes-before values
+
+    function renderNotifRows() {
+      notifList.innerHTML = currentNotifs.map((val, i) => `
+        <div class="notif-row">
+          <select data-notif-index="${i}">
+            ${NOTIF_OPTIONS.map(o =>
+              `<option value="${o.value}" ${o.value === val ? 'selected' : ''}>${o.label}</option>`
+            ).join('')}
+          </select>
+          <button class="btn-notif-remove" data-notif-remove="${i}" type="button">&minus;</button>
+        </div>
+      `).join('');
+      btnNotifAdd.disabled = currentNotifs.length >= 5;
+    }
+
+    notifList.addEventListener('change', (e) => {
+      const idx = e.target.dataset.notifIndex;
+      if (idx !== undefined) {
+        currentNotifs[parseInt(idx)] = parseInt(e.target.value);
+      }
+    });
+
+    notifList.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-notif-remove]');
+      if (btn) {
+        currentNotifs.splice(parseInt(btn.dataset.notifRemove), 1);
+        renderNotifRows();
+      }
+    });
+
+    btnNotifAdd.addEventListener('click', () => {
+      if (currentNotifs.length >= 5) return;
+      // Pick a default that isn't already used
+      const used = new Set(currentNotifs);
+      const next = NOTIF_OPTIONS.find(o => !used.has(o.value));
+      currentNotifs.push(next ? next.value : 0);
+      renderNotifRows();
+    });
+
+    document.getElementById('btnAdd').addEventListener('click', () => {
+      editingId = null;
+      document.getElementById('modalTitle').textContent = 'アラーム追加';
+      const n = now();
+      const yyyy = n.getFullYear();
+      const mm = String(n.getMonth() + 1).padStart(2, '0');
+      const dd = String(n.getDate()).padStart(2, '0');
+      inputDate.value = `${yyyy}-${mm}-${dd}`;
+      inputTime.value = '08:00';
+      inputLabel.value = '';
+      inputSound.value = 'default';
+      currentNotifs = [0];
+      renderNotifRows();
+      resetRepeatUI();
+      modal.classList.add('active');
+    });
+
+    document.getElementById('btnCancel').addEventListener('click', () => {
+      modal.classList.remove('active');
+    });
+
+    document.getElementById('btnPreview').addEventListener('click', () => {
+      const fn = sounds[inputSound.value] || sounds.default;
+      fn();
+    });
+
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) modal.classList.remove('active');
+    });
+
+    document.getElementById('btnSave').addEventListener('click', () => {
+      const date = inputDate.value;
+      const time = inputTime.value;
+
+      if (repeatType === 'none' && (!date || !time)) {
+        alert('日付と時刻を入力してください');
+        return;
+      }
+      if (repeatType !== 'none' && !time) {
+        alert('時刻を入力してください');
+        return;
+      }
+      if (repeatType === 'weekly' && repeatWeekdays.length === 0) {
+        alert('曜日を1つ以上選択してください');
+        return;
+      }
+      if (repeatType === 'monthly' && repeatDates.length === 0) {
+        alert('日にちを1つ以上選択してください');
+        return;
+      }
+      if (currentNotifs.length === 0) {
+        alert('通知タイミングを1つ以上設定してください');
+        return;
+      }
+
+      const notifs = [...currentNotifs];
+      const repeat = { type: repeatType };
+      if (repeatType === 'weekly') repeat.weekdays = [...repeatWeekdays];
+      if (repeatType === 'monthly') repeat.dates = [...repeatDates];
+
+      // For repeat alarms, calculate the next occurrence date
+      let alarmDate = date;
+      if (repeatType !== 'none') {
+        const tempAlarm = { time, repeat };
+        const next = getNextOccurrence(tempAlarm);
+        if (next) {
+          const yyyy = next.getFullYear();
+          const mm = String(next.getMonth() + 1).padStart(2, '0');
+          const dd = String(next.getDate()).padStart(2, '0');
+          alarmDate = `${yyyy}-${mm}-${dd}`;
+        } else {
+          alarmDate = date || `${now().getFullYear()}-${String(now().getMonth()+1).padStart(2,'0')}-${String(now().getDate()).padStart(2,'0')}`;
+        }
+      }
+
+      if (editingId) {
+        const alarm = alarms.find(a => a.id === editingId);
+        if (alarm) {
+          alarm.date = alarmDate;
+          alarm.time = time;
+          alarm.label = inputLabel.value.trim();
+          alarm.sound = inputSound.value;
+          alarm.notifs = notifs;
+          alarm.repeat = repeat;
+          alarm.firedNotifs = [];
+        }
+      } else {
+        alarms.push({
+          id: generateId(),
+          date: alarmDate,
+          time,
+          label: inputLabel.value.trim(),
+          sound: inputSound.value,
+          notifs: notifs,
+          repeat: repeat,
+          enabled: true,
+          firedNotifs: []
+        });
+      }
+
+      saveAlarms();
+      renderAlarms();
+      modal.classList.remove('active');
+    });
+
+    // ==================== Alarm Check ====================
+    function advanceRepeatAlarm(alarm) {
+      const next = getNextOccurrence(alarm);
+      if (next) {
+        const yyyy = next.getFullYear();
+        const mm = String(next.getMonth() + 1).padStart(2, '0');
+        const dd = String(next.getDate()).padStart(2, '0');
+        alarm.date = `${yyyy}-${mm}-${dd}`;
+        alarm.firedNotifs = [];
+        saveAlarms();
+        renderAlarms();
+      }
+    }
+
+    function checkAlarms() {
+      const n = now();
+      const currentMs = n.getTime();
+
+      alarms.forEach(alarm => {
+        if (!alarm.enabled) return;
+        const notifs = alarm.notifs || [0];
+        if (!alarm.firedNotifs) alarm.firedNotifs = [];
+        const isRepeat = alarm.repeat && alarm.repeat.type !== 'none';
+
+        const targetMs = new Date(`${alarm.date}T${alarm.time}`).getTime();
+
+        notifs.forEach(offsetMin => {
+          if (alarm.firedNotifs.includes(offsetMin)) return;
+          const triggerMs = targetMs - offsetMin * 60000;
+          const diff = currentMs - triggerMs;
+          if (diff >= 0 && diff < 60000) {
+            alarm.firedNotifs.push(offsetMin);
+            saveAlarms();
+            triggerAlarm(alarm, offsetMin);
+          }
+        });
+
+        // For repeat alarms: once all notifs fired, advance to next occurrence
+        if (isRepeat && alarm.firedNotifs.length >= notifs.length) {
+          advanceRepeatAlarm(alarm);
+        }
+      });
+    }
+
+    function triggerAlarm(alarm, offsetMin) {
+      const isExact = offsetMin === 0;
+      const notifLabel = isExact ? '' : `（${getNotifLabel(offsetMin)}）`;
+      const displayLabel = (alarm.label || 'アラーム') + notifLabel;
+
+      // Show ring overlay
+      document.getElementById('ringTime').textContent = alarm.time;
+      document.getElementById('ringLabel').textContent = displayLabel;
+      document.getElementById('ringOverlay').classList.add('active');
+      startRinging(alarm.sound);
+
+      // Notification
+      if (Notification.permission === 'granted') {
+        new Notification('アラーム' + notifLabel, {
+          body: `${alarm.time} - ${alarm.label || 'アラーム'}`,
+          icon: 'icon-192.png',
+          requireInteraction: true,
+          vibrate: [500, 200, 500, 200, 500]
+        });
+      }
+
+      // Vibrate
+      if (navigator.vibrate) {
+        const pattern = [];
+        for (let i = 0; i < 10; i++) pattern.push(500, 200);
+        navigator.vibrate(pattern);
+      }
+
+      renderAlarms();
+    }
+
+    document.getElementById('btnStop').addEventListener('click', () => {
+      document.getElementById('ringOverlay').classList.remove('active');
+      stopRinging();
+      if (navigator.vibrate) navigator.vibrate(0);
+      renderAlarms();
+    });
+
+    setInterval(checkAlarms, 1000);
+
+    // ==================== Notification Permission ====================
+    if ('Notification' in window && Notification.permission === 'default') {
+      // Request on first interaction
+      document.addEventListener('click', function reqPerm() {
+        Notification.requestPermission();
+        document.removeEventListener('click', reqPerm);
+      }, { once: true });
+    }
+
+    // ==================== Service Worker ====================
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('sw.js');
+    }
+
+    // ==================== Remaining time update ====================
+    setInterval(renderAlarms, 60000);
+
+    // Initial render
+    renderAlarms();
+  </script>
+</body>
+</html>
