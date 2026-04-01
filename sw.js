@@ -1,4 +1,4 @@
-const CACHE_NAME = 'alarm-app-v1';
+const CACHE_NAME = 'alarm-app-v3';
 const ASSETS = [
   './',
   './index.html',
@@ -24,14 +24,24 @@ self.addEventListener('activate', (e) => {
 });
 
 self.addEventListener('fetch', (e) => {
-  // Network first for API calls, cache first for assets
-  if (e.request.url.includes('worldtimeapi.org')) {
-    e.respondWith(
-      fetch(e.request).catch(() => caches.match(e.request))
-    );
-  } else {
-    e.respondWith(
-      caches.match(e.request).then(r => r || fetch(e.request))
-    );
+  // Always network first, fallback to cache (for offline support)
+  e.respondWith(
+    fetch(e.request)
+      .then(response => {
+        // Update cache with fresh response
+        if (response.ok && e.request.method === 'GET') {
+          const clone = response.clone();
+          caches.open(CACHE_NAME).then(cache => cache.put(e.request, clone));
+        }
+        return response;
+      })
+      .catch(() => caches.match(e.request))
+  );
+});
+
+// Listen for update message from the app
+self.addEventListener('message', (e) => {
+  if (e.data === 'skipWaiting') {
+    self.skipWaiting();
   }
 });

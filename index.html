@@ -320,6 +320,35 @@
       opacity: 0.5;
     }
 
+    .btn-update {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 12px 24px;
+      border-radius: 30px;
+      border: none;
+      background: #0f3460;
+      color: #aaa;
+      font-size: 0.85rem;
+      cursor: pointer;
+      z-index: 50;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .btn-update.has-update {
+      background: #e94560;
+      color: #fff;
+      animation: pulse 2s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(233,69,96,0.4); }
+      50% { box-shadow: 0 0 0 10px rgba(233,69,96,0); }
+    }
+
     .sound-select-group {
       position: relative;
     }
@@ -578,6 +607,9 @@
     </div>
   </div>
 
+  <!-- Update Button -->
+  <button class="btn-update" id="btnUpdate" onclick="checkForUpdate()">🔄 アプリを更新確認</button>
+
   <!-- Ringing Modal -->
   <div class="ring-overlay" id="ringOverlay">
     <div class="ring-icon">🔔</div>
@@ -592,17 +624,41 @@
     let audioCtx = null;
 
     function getAudioCtx() {
-      if (!audioCtx) audioCtx = new AudioCtx();
+      if (!audioCtx) {
+        audioCtx = new AudioCtx();
+      }
+      // iOS requires resume after user gesture
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
       return audioCtx;
     }
 
-    function playTone(freq, duration, type = 'sine') {
+    // Pre-unlock AudioContext on any user interaction (iOS requirement)
+    function unlockAudio() {
+      const ctx = getAudioCtx();
+      if (ctx.state === 'suspended') {
+        ctx.resume();
+      }
+      // Play a silent buffer to fully unlock
+      const buffer = ctx.createBuffer(1, 1, 22050);
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.connect(ctx.destination);
+      source.start(0);
+    }
+
+    document.addEventListener('touchstart', unlockAudio, { once: true });
+    document.addEventListener('click', unlockAudio, { once: true });
+
+    function playTone(freq, duration, type = 'sine', volume = 1.0) {
       const ctx = getAudioCtx();
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = type;
       osc.frequency.value = freq;
-      gain.gain.setValueAtTime(0.3, ctx.currentTime);
+      gain.gain.setValueAtTime(volume, ctx.currentTime);
+      gain.gain.setValueAtTime(volume, ctx.currentTime + duration * 0.7);
       gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + duration);
       osc.connect(gain);
       gain.connect(ctx.destination);
@@ -612,28 +668,38 @@
 
     const sounds = {
       default: () => {
-        playTone(880, 0.3);
-        setTimeout(() => playTone(880, 0.3), 400);
-        setTimeout(() => playTone(1100, 0.5), 800);
+        // ピピッ ピピッ ピーン（目覚まし風）
+        playTone(880, 0.25, 'square', 1.0);
+        setTimeout(() => playTone(880, 0.25, 'square', 1.0), 300);
+        setTimeout(() => playTone(880, 0.25, 'square', 1.0), 700);
+        setTimeout(() => playTone(880, 0.25, 'square', 1.0), 1000);
+        setTimeout(() => playTone(1100, 0.6, 'square', 1.0), 1400);
       },
       gentle: () => {
-        playTone(523, 0.5, 'sine');
-        setTimeout(() => playTone(659, 0.5, 'sine'), 600);
-        setTimeout(() => playTone(784, 0.7, 'sine'), 1200);
+        // ドミソ（やさしいチャイム風）
+        playTone(523, 0.8, 'sine', 0.8);
+        setTimeout(() => playTone(659, 0.8, 'sine', 0.8), 500);
+        setTimeout(() => playTone(784, 1.0, 'sine', 0.8), 1000);
       },
       urgent: () => {
-        for (let i = 0; i < 5; i++) {
-          setTimeout(() => playTone(1000, 0.15, 'square'), i * 200);
+        // 高速ビープ連打（緊急アラーム）
+        for (let i = 0; i < 8; i++) {
+          setTimeout(() => playTone(1200, 0.12, 'square', 1.0), i * 150);
         }
+        setTimeout(() => playTone(1500, 0.4, 'sawtooth', 1.0), 1300);
       }
     };
 
     let ringInterval = null;
+    let ringTimeoutIds = [];
 
     function startRinging(soundKey) {
       const fn = sounds[soundKey] || sounds.default;
+      // Ensure AudioContext is active
+      getAudioCtx();
       fn();
-      ringInterval = setInterval(fn, 2000);
+      // Repeat every 2.5 seconds
+      ringInterval = setInterval(fn, 2500);
     }
 
     function stopRinging() {
@@ -799,6 +865,9 @@
     };
 
     window.deleteAlarm = function(id) {
+      const alarm = alarms.find(a => a.id === id);
+      const label = alarm && alarm.label ? `「${alarm.label}」` : 'このアラーム';
+      if (!confirm(`${label}を削除しますか？`)) return;
       alarms = alarms.filter(a => a.id !== id);
       saveAlarms();
       renderAlarms();
@@ -1258,9 +1327,78 @@
     }
 
     // ==================== Service Worker ====================
+    let swRegistration = null;
+    let newWorkerWaiting = false;
+
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('sw.js');
+      navigator.serviceWorker.register('sw.js').then(reg => {
+        swRegistration = reg;
+
+        // Check if a new SW is already waiting
+        if (reg.waiting) {
+          showUpdateReady();
+        }
+
+        // Listen for new SW found
+        reg.addEventListener('updatefound', () => {
+          const newWorker = reg.installing;
+          newWorker.addEventListener('statechange', () => {
+            if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+              showUpdateReady();
+            }
+          });
+        });
+      });
+
+      // When new SW takes over, reload to apply update
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (newWorkerWaiting) {
+          window.location.reload();
+        }
+      });
     }
+
+    function showUpdateReady() {
+      newWorkerWaiting = true;
+      const btn = document.getElementById('btnUpdate');
+      btn.classList.add('has-update');
+      btn.innerHTML = '🔄 新しいバージョンがあります！タップで更新';
+    }
+
+    window.checkForUpdate = function() {
+      const btn = document.getElementById('btnUpdate');
+
+      if (newWorkerWaiting && swRegistration && swRegistration.waiting) {
+        // Apply the waiting update
+        swRegistration.waiting.postMessage('skipWaiting');
+        btn.innerHTML = '⏳ 更新中...';
+        return;
+      }
+
+      // Manually check for SW update
+      btn.innerHTML = '⏳ 確認中...';
+      if (swRegistration) {
+        swRegistration.update().then(() => {
+          setTimeout(() => {
+            if (!newWorkerWaiting) {
+              btn.classList.remove('has-update');
+              btn.innerHTML = '✅ 最新版です';
+              setTimeout(() => {
+                btn.innerHTML = '🔄 アプリを更新確認';
+              }, 3000);
+            }
+          }, 2000);
+        }).catch(() => {
+          btn.innerHTML = '❌ 確認失敗（オフライン？）';
+          setTimeout(() => {
+            btn.innerHTML = '🔄 アプリを更新確認';
+          }, 3000);
+        });
+      } else {
+        // No SW, just reload
+        window.location.reload();
+      }
+    };
 
     // ==================== Remaining time update ====================
     setInterval(renderAlarms, 60000);
