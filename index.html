@@ -87,7 +87,8 @@
       border: 1px solid #2a2a4a;
     }
 
-    .alarm-info { flex: 1; }
+    .alarm-info { flex: 1; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+    .alarm-card:active .alarm-info { opacity: 0.7; }
 
     .alarm-datetime {
       font-size: 1.5rem;
@@ -760,7 +761,7 @@
 
         return `
           <div class="alarm-card ${showPast || (isPast && !isRepeat && alarm.enabled) ? 'past' : ''}" data-id="${alarm.id}">
-            <div class="alarm-info">
+            <div class="alarm-info" onclick="editAlarm('${alarm.id}')">
               <div class="alarm-datetime">${alarm.time}</div>
               <div class="alarm-date-label">${y}年${parseInt(mo)}月${parseInt(d)}日（${dayStr}）</div>
               ${alarm.label ? `<div class="alarm-label">${escapeHtml(alarm.label)}</div>` : ''}
@@ -803,6 +804,26 @@
       renderAlarms();
     };
 
+    window.editAlarm = function(id) {
+      const alarm = alarms.find(a => a.id === id);
+      if (!alarm) return;
+      editingId = id;
+      document.getElementById('modalTitle').textContent = 'アラーム編集';
+      inputDate.value = alarm.date || '';
+      inputTime.value = alarm.time || '';
+      inputLabel.value = alarm.label || '';
+      inputSound.value = alarm.sound || 'default';
+      currentNotifs = [...(alarm.notifs || [0])];
+      renderNotifRows();
+      // Load repeat settings
+      if (alarm.repeat && alarm.repeat.type !== 'none') {
+        loadRepeatUI(alarm.repeat);
+      } else {
+        resetRepeatUI();
+      }
+      modal.classList.add('active');
+    };
+
     // ==================== Notification Options ====================
     const NOTIF_OPTIONS = [
       { value: 0, label: '時刻ちょうど' },
@@ -813,6 +834,8 @@
       { value: 60, label: '1時間前' },
       { value: 120, label: '2時間前' },
       { value: 1440, label: '1日前' },
+      { value: 2880, label: '2日前' },
+      { value: 10080, label: '1週間前' },
     ];
 
     function getNotifLabel(minutes) {
